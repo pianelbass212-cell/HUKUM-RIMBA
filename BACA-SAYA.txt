@@ -1,0 +1,10 @@
+Catur Hewan Rimba - paket offline
+
+1) Main langsung: buka index.html di browser (jalan tanpa internet).
+
+2) Jadi aplikasi (PWA): unggah seluruh isi folder ini ke hosting gratis
+   (mis. GitHub Pages atau Netlify). Buka alamatnya sekali di HP, lalu pilih
+   "Tambahkan ke Layar Utama" / "Instal aplikasi". Setelah itu bisa dibuka offline.
+
+3) APK Android: masukkan alamat hosting tadi ke pwabuilder.com, pilih Android,
+   lalu unduh paketnya.
