@@ -13,7 +13,7 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 "Trebuchet MS",system-ui,sans-serif;padding:10px 8px 20px}
-main{max-width:440px;margin:auto}
+main{width:min(100%,900px,max(320px,calc((100vh - 140px)*.75)));width:min(100%,900px,max(320px,calc((100dvh - 140px)*.75)));margin:auto}
 h1{font:700 22px/1.2 Georgia,"Times New Roman",serif;margin:4px 2px 8px;letter-spacing:.2px}
 #status{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--card);border-left:6px solid var(--b);margin-bottom:8px;font-weight:600}
 #status.o1{border-left-color:var(--t)}
@@ -52,7 +52,7 @@ details p{margin:6px 0}
 <div id="bw"><div id="board"></div></div>
 <div id="info"></div>
 <div id="end"><span id="endtxt"></span><br><button id="again">Main lagi</button></div>
-<button class="g" id="reset">Mulai ulang</button>
+<button class="g" id="reset">Mulai ulang</button><button class="g" id="bm">🎵 Musik: nyala</button><button class="g" id="bs">🔊 Efek: nyala</button>
 <details><summary>Ringkasan aturan</summary>
 <p>Masukkan satu bidak ke sarang lawan atau habiskan bidak lawan. Satu giliran: langkah satu petak lurus atau pakai skill. Makan bidak dengan kekuatan sama atau lebih rendah. Tikus memakan Gajah. Di jebakan lawan kekuatan jadi 0.</p>
 <p>Sungai (biru): hanya Tikus dan Buaya. Singa dan Harimau melompat lurus melewati sungai. Elang terbang tepat 2 petak. Monyet tukar tempat 1–2 petak dengan bidak sendiri. Tikus boleh melangkah 1 petak diagonal (hanya untuk bergerak, bukan memakan). Titik ungu menandai skill.</p></details>
@@ -104,20 +104,86 @@ function moves(p){
  }
  if(p.t=='Tikus')for(const[dx,dy]of[[1,1],[1,-1],[-1,1],[-1,-1]]){const c=p.c+dx,r=p.r+dy;if(ok(c,r)&&!at(c,r)&&nestOwner(c,r)!==p.o)L.push({c,r,k:'m'})}
  return L}
+let AC,MG,SG,NB,mm=0,ms=0;
+function audio(){
+ if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  MG=AC.createGain();MG.gain.value=mm?0:.4;{const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2200;MG.connect(lp);lp.connect(AC.destination)}
+  SG=AC.createGain();SG.gain.value=ms?0:.9;SG.connect(AC.destination);
+  NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  forest()}
+ if(AC.state!=='running')AC.resume()}
+function tone(f0,f1,dur,o={}){
+ const t=AC.currentTime+(o.at||0),os=AC.createOscillator(),g=AC.createGain();
+ os.type=o.type||'sine';os.frequency.setValueAtTime(f0,t);os.frequency.exponentialRampToValueAtTime(Math.max(f1,20),t+dur);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol||.3,t+(o.atk||.02));g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ let n=os;
+ if(o.f){const fl=AC.createBiquadFilter();fl.type=o.ft||'bandpass';fl.frequency.value=o.f;fl.Q.value=o.q||1;os.connect(fl);n=fl}
+ n.connect(g);g.connect(o.d||SG);
+ if(o.vib){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=o.vib;lg.gain.value=f0*.03;l.connect(lg);lg.connect(os.frequency);l.start(t);l.stop(t+dur+.05)}
+ os.start(t);os.stop(t+dur+.05)}
+function nz(dur,f,o={}){
+ const t=AC.currentTime+(o.at||0),s=AC.createBufferSource(),fl=AC.createBiquadFilter(),g=AC.createGain();
+ s.buffer=NB;fl.type=o.ft||'bandpass';fl.frequency.setValueAtTime(f,t);if(o.f2)fl.frequency.exponentialRampToValueAtTime(o.f2,t+dur);fl.Q.value=o.q||1;
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol||.3,t+(o.atk||.01));g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ s.connect(fl);fl.connect(g);g.connect(o.d||SG);s.start(t,Math.random());s.stop(t+dur+.05)}
+const V={
+ Gajah:()=>{tone(280,520,.35,{type:'sawtooth',vol:.25,f:900,q:.8,vib:9});tone(520,330,.45,{type:'sawtooth',vol:.25,f:1000,q:.8,vib:9,at:.3});nz(.5,1200,{vol:.08})},
+ Singa:()=>{tone(120,60,1,{type:'sawtooth',vol:.4,f:350,q:.7,vib:22});nz(.9,500,{vol:.18,q:.5})},
+ Harimau:()=>{tone(95,150,.35,{type:'sawtooth',vol:.4,f:300,vib:30});tone(150,70,.45,{type:'sawtooth',vol:.4,f:300,vib:30,at:.3});nz(.7,700,{vol:.15})},
+ Leopard:()=>{for(let i=0;i<2;i++){tone(170,90,.22,{type:'sawtooth',vol:.35,f:500,vib:35,at:i*.28});nz(.2,900,{vol:.15,at:i*.28})}},
+ Buaya:()=>{nz(.7,3500,{ft:'highpass',vol:.18,q:.5});tone(70,40,.5,{vol:.5});nz(.06,2500,{vol:.4,at:.45})},
+ Serigala:()=>{tone(380,720,.5,{vol:.35,vib:6});tone(720,520,.7,{vol:.35,vib:6,at:.5,atk:.05})},
+ Elang:()=>{tone(2400,3300,.2,{type:'sawtooth',vol:.18,f:2800,q:2});tone(3300,1800,.5,{type:'sawtooth',vol:.18,f:2600,q:2,at:.2})},
+ Anjing:()=>{for(let i=0;i<2;i++){tone(420,230,.16,{type:'sawtooth',vol:.4,f:900,at:i*.24});nz(.1,1500,{vol:.12,at:i*.24})}},
+ Ular:()=>nz(.9,5000,{ft:'highpass',vol:.35,atk:.15}),
+ Kucing:()=>{tone(520,950,.25,{type:'triangle',vol:.4,f:1600,q:2,vib:7});tone(950,430,.4,{type:'triangle',vol:.4,f:1400,q:2,at:.22})},
+ Monyet:()=>{for(let i=0;i<5;i++)tone(900+Math.random()*500,1500,.07,{type:'square',vol:.12,f:1800,q:2,at:i*.09})},
+ Tikus:()=>{tone(2300,3300,.09,{vol:.2});tone(2600,3600,.09,{vol:.2,at:.14})}};
+const HEAVY={Singa:1,Harimau:1,Buaya:1,Leopard:1};
+function step(p,water,skill){
+ if(water){nz(.35,1400,{f2:500,vol:.35});return}
+ if(p.t=='Elang'&&skill){nz(.4,600,{f2:2200,vol:.3,q:.6});return}
+ if(p.t=='Monyet'&&skill){tone(500,900,.1,{type:'square',vol:.1,f:1500});tone(900,500,.1,{type:'square',vol:.1,f:1500,at:.1});return}
+ if(p.t=='Gajah'){tone(90,45,.25,{vol:.6});nz(.15,200,{ft:'lowpass',vol:.3});return}
+ if(HEAVY[p.t]){tone(130,60,.15,{vol:.4});nz(.08,400,{ft:'lowpass',vol:.2});return}
+ nz(.06,2500,{vol:.18,q:2})}
+function snd(p,m,cap,snake){
+ if(!AC||ms)return;
+ try{step(p,isW(p.c,p.r),m.k=='s');if(cap){V[p.t]();if(snake)setTimeout(V.Ular,250)}}catch(e){}}
+function win(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,f,.35,{vol:.25,at:i*.14,type:'triangle'}))}
+let RV;
+const SC=[220,261.63,293.66,329.63,392,440];
+function forest(){
+ const w=AC.createBufferSource(),wf=AC.createBiquadFilter(),wg=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();
+ w.buffer=NB;w.loop=true;wf.type='lowpass';wf.frequency.value=320;wg.gain.value=.05;
+ l.frequency.value=.05;lg.gain.value=.03;l.connect(lg);lg.connect(wg.gain);
+ w.connect(wf);wf.connect(wg);wg.connect(MG);w.start();l.start();
+ [146.83,220,293.66,329.63].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),q=AC.createOscillator(),qg=AC.createGain();
+  o.frequency.value=f;o.detune.value=(i-1.5)*4;g.gain.value=.03;q.frequency.value=.04+i*.017;qg.gain.value=.02;q.connect(qg);qg.connect(g.gain);o.connect(g);g.connect(MG);o.start();q.start()});
+ const DL=AC.createDelay(2),fb=AC.createGain();DL.delayTime.value=.5;fb.gain.value=.4;DL.connect(fb);fb.connect(DL);DL.connect(MG);
+ RV=AC.createGain();RV.connect(MG);RV.connect(DL);
+ setTimeout(bell,2500);setTimeout(bird,9000)}
+function bell(){
+ if(!mm&&AC.state==='running'){const f=SC[Math.random()*SC.length|0];tone(f,f,3.2,{vol:.06,atk:.12,d:RV})}
+ setTimeout(bell,3500+Math.random()*3500)}
+function bird(){
+ if(!mm&&AC.state==='running'){const n=2+(Math.random()*2|0),f=1500+Math.random()*900;for(let i=0;i<n;i++)tone(f,f*1.25,.12,{vol:.025,d:RV,at:i*.2,atk:.03})}
+ setTimeout(bird,12000+Math.random()*15000)}
+document.addEventListener('visibilitychange',()=>{if(AC){document.hidden?AC.suspend():AC.resume()}});
 function act(p,m){
  const d=at(m.c,m.r),me=S.turn;let cap=false;
  if(m.k=='s'&&p.t=='Monyet'){d.c=p.c;d.r=p.r;p.c=m.c;p.r=m.r;p.cd=4}
  else{
   if(d){S.P=S.P.filter(x=>x!==d);cap=true;if(d.t=='Ular')S.P=S.P.filter(x=>x!==p)}
   p.c=m.c;p.r=m.r;if(m.k=='s')p.cd=4}
- S.noCap=cap?0:S.noCap+1;
+ snd(p,m,cap,!!(d&&d.t=='Ular'));S.noCap=cap?0:S.noCap+1;
  S.P.forEach(x=>{if(x.o===me&&x.cd>0)x.cd--});
  S.sel=null;S.moves=[];
  let end=null;
  if(S.P.includes(p)&&nestOwner(p.c,p.r)===1-me)end={w:me,why:'memasukkan bidak ke sarang lawan'};
  else if(!S.P.some(x=>x.o!==me))end={w:me,why:'menghabiskan semua bidak lawan'};
  else{S.turn=1-me;if(!S.P.some(x=>x.o===S.turn&&moves(x).length))end={w:me,why:'lawan tidak punya langkah sah'}}
- S.end=end;render()}
+ S.end=end;if(end&&AC&&!ms)setTimeout(win,300);render()}
 function render(){
  let h='';
  for(let r=H;r>=1;r--)for(let c=0;c<W;c++){
@@ -134,14 +200,16 @@ function render(){
  const e=document.getElementById('end');
  e.style.display=S.end?'block':'none';
  if(S.end)endtxt.textContent=`Pemain ${pid(S.end.w)} menang dengan ${S.end.why}. Yang kalah jadi pemain bawah di permainan berikutnya.`}
-board.onclick=e=>{
+board.onclick=e=>{audio();
  const el=e.target.closest('.c');if(!el||S.end)return;
  const c=+el.dataset.c,r=+el.dataset.r,p=at(c,r),mv=S.sel&&S.moves.find(m=>m.c==c&&m.r==r);
  if(mv){act(S.sel,mv);return}
- if(p&&p.o===S.turn&&S.sel!==p){S.sel=p;S.moves=moves(p)}else{S.sel=null;S.moves=[]}
+ if(p&&p.o===S.turn&&S.sel!==p){S.sel=p;S.moves=moves(p);if(AC&&!ms)nz(.04,3500,{vol:.12,q:3})}else{S.sel=null;S.moves=[]}
  render()};
 again.onclick=()=>init(S.end&&S.end.w>=0?pid(1-S.end.w):S.bottom);
 reset.onclick=()=>init(1);
+bm.onclick=()=>{audio();mm=!mm;MG.gain.setTargetAtTime(mm?0:.4,AC.currentTime,.2);bm.textContent=mm?'🎵 Musik: mati':'🎵 Musik: nyala'};
+bs.onclick=()=>{audio();ms=!ms;SG.gain.value=ms?0:.9;bs.textContent=ms?'🔊 Efek: mati':'🔊 Efek: nyala'};
 init(1);
 
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){try{navigator.serviceWorker.register('sw.js')}catch(e){}}
